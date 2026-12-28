@@ -30,6 +30,10 @@ func (builder *OSRMResourceBuilder) PersistentVolumeClaim(profile *osrmv1alpha1.
 func (builder *PersistentVolumeClaimBuilder) Build() (client.Object, error) {
 	name := builder.Instance.ChildResourceName(builder.profile.Name, builder.MapGenerationScopedBuilder.generation)
 	persistence := builder.Instance.GetPersistence()
+	if persistence.Storage == nil {
+		return nil, fmt.Errorf("spec.persistence.storage must be set to create PersistentVolumeClaim %s", name)
+	}
+
 	pvc := &corev1.PersistentVolumeClaim{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      name,
