@@ -8,16 +8,19 @@ import (
 	osrmv1alpha1 "github.com/itayankri/OSRM-Operator/api/v1alpha1"
 	"github.com/itayankri/OSRM-Operator/controllers"
 	osrmResource "github.com/itayankri/OSRM-Operator/internal/resource"
+	"github.com/itayankri/OSRM-Operator/internal/status"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes/scheme"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
@@ -34,6 +37,35 @@ var _ = Describe("OSRMInstanceController Unit Tests", func() {
 
 		fakeClient := fake.NewClientBuilder().WithScheme(s).Build()
 		reconciler = controllers.NewOSRMInstanceReconciler(fakeClient, s)
+	})
+
+	Context("Missing Persistence Storage Tests", func() {
+		It("should report a failed reconciliation instead of panicking", func() {
+			instance := generateTestOSRMInstance("missing-storage")
+			instance.Spec.Persistence = osrmv1alpha1.PersistenceSpec{}
+			fakeClient := fake.NewClientBuilder().
+				WithScheme(scheme.Scheme).
+				WithObjects(instance).
+				WithStatusSubresource(instance).
+				Build()
+			reconciler = controllers.NewOSRMInstanceReconciler(fakeClient, scheme.Scheme)
+			request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(instance)}
+
+			By("Initializing the resource")
+			_, err := reconciler.Reconcile(context.Background(), request)
+			Expect(err).NotTo(HaveOccurred())
+
+			By("Building the child resources")
+			_, err = reconciler.Reconcile(context.Background(), request)
+			Expect(err).To(MatchError(ContainSubstring("spec.persistence.storage")))
+
+			Expect(fakeClient.Get(context.Background(), request.NamespacedName, instance)).To(Succeed())
+			condition := meta.FindStatusCondition(instance.Status.Conditions, status.ConditionReconciliationSuccess)
+			Expect(condition).NotTo(BeNil())
+			Expect(condition.Status).To(Equal(metav1.ConditionFalse))
+			Expect(condition.Reason).To(Equal("FailedToBuildChildResource"))
+			Expect(condition.Message).To(ContainSubstring("spec.persistence.storage"))
+		})
 	})
 
 	Context("Phase Determination Tests", func() {

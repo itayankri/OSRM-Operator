@@ -238,7 +238,7 @@ func (r *OSRMClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 	for _, builder := range builders {
 		resource, err := builder.Build()
 		if err != nil {
-			logger.Error(err, "Failed to build resource %v for OSRMCluster %v/%v", builder, instance.Namespace, instance.Name)
+			logger.Error(err, "Failed to build resource for OSRMCluster", "namespace", instance.Namespace, "name", instance.Name)
 			r.setReconciliationSuccess(ctx, instance, metav1.ConditionFalse, "FailedToBuildChildResource", err.Error())
 			return ctrl.Result{}, err
 		}
